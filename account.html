@@ -51,14 +51,14 @@ button:disabled{opacity:.5;cursor:wait}
 .tool-icon{font-size:24px;flex-shrink:0}
 .tool-details strong{display:block;font-size:15px;color:#f8fafc}
 .tool-details small{color:#94a3b8;font-size:13px}
-.tool-status{display:flex;align-items:center;gap:10px;flex-shrink:0}
-.badge{padding:5px 10px;border-radius:6px;font-size:12px;font-weight:bold;background:#1e293b;color:#38bdf8}
-.badge.empty{background:#291e1e;color:#f87171}
-.badge.available{background:#15352e;color:#6ee7b7}
-.badge.warning{background:#3b2d18;color:#fbbf24}
+.tool-status{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.tool-count{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;min-width:118px;gap:2px;flex-shrink:0}
+.tool-count strong{display:block;font-size:32px;line-height:1.05;font-weight:800;color:#f8fafc;font-variant-numeric:tabular-nums}
+.tool-count small{display:block;color:#94a3b8;font-size:12px;white-space:nowrap}
 .tool-btn{padding:7px 12px;font-size:13px;border-radius:7px;background:#263b59;color:white;text-decoration:none;border:1px solid #49617f}
 .tool-btn:hover{background:#334e75}
-.tool-note{margin:5px 0 15px;color:#94a3b8;font-size:12px}
+.tool-note{margin:8px 0 15px;color:#94a3b8;font-size:12px}
+.tool-balance-intro{margin:0 0 15px;color:#94a3b8;font-size:13px}
 footer{text-align:center;color:#8292aa;margin:35px 0;font-size:13px}
 footer a{color:#a9c2ff}
 
@@ -66,8 +66,9 @@ footer a{color:#a9c2ff}
  main{margin:28px auto}
  .panel{padding:20px}
  .buttons button{width:100%}
- .tool-item{flex-direction:column;align-items:flex-start}
- .tool-status{width:100%;justify-content:space-between;margin-top:8px}
+ .tool-item{flex-direction:column;align-items:stretch}
+  .tool-status{width:100%;justify-content:space-between;margin-top:8px}
+  .tool-count{align-items:flex-start;min-width:0}
 }
 </style>
 </head>
@@ -113,17 +114,18 @@ footer a{color:#a9c2ff}
 
 <div class="tools-section">
 <h3>Your Tool Balances</h3>
+        <p class="tool-balance-intro">These numbers show the remaining uses in packages you have purchased. Your shared credits above are used to buy packages.</p>
 
 <div class="tool-item">
 <div class="tool-info">
 <span class="tool-icon">🎨</span>
 <div class="tool-details">
 <strong>Photo to Coloring Page</strong>
-<small>Printable black & white illustrations · 50 credits per generation</small>
+<small>Turn photos into printable black & white illustrations</small>
 </div>
 </div>
 <div class="tool-status">
-<span class="badge" id="coloringBalanceBadge">Loading…</span>
+<div class="tool-count"><strong id="coloringBalanceCount">—</strong><small>images available</small></div>
 <a href="photo-to-coloring-page.html" class="tool-btn">Open Tool</a>
 </div>
 </div>
@@ -133,11 +135,11 @@ footer a{color:#a9c2ff}
 <span class="tool-icon">🖼️</span>
 <div class="tool-details">
 <strong>AI Smart Collage</strong>
-<small>Editorial multi-photo layouts · Uses purchased packages</small>
+<small>Create editorial layouts from multiple photos</small>
 </div>
 </div>
 <div class="tool-status">
-<span class="badge" id="collageBalanceBadge">Loading…</span>
+<div class="tool-count"><strong id="collageBalanceCount">—</strong><small>generations available</small></div>
 <a href="image-collage.html" class="tool-btn">Open Tool</a>
 </div>
 </div>
@@ -147,16 +149,16 @@ footer a{color:#a9c2ff}
 <span class="tool-icon">🧹</span>
 <div class="tool-details">
 <strong>AI Object Remover</strong>
-<small>Remove unwanted objects from photos · Purchased photo removals</small>
+<small>Remove unwanted objects from your photos</small>
 </div>
 </div>
 <div class="tool-status">
-<span class="badge" id="objectRemoverBalanceBadge">Loading…</span>
+<div class="tool-count"><strong id="objectRemoverBalanceCount">—</strong><small>removals available</small></div>
 <a href="image-object-remover.html" class="tool-btn">Open Tool</a>
 </div>
 </div>
 
-<p class="tool-note">Object Remover purchases are separate from shared credits. Purchased photo removals never expire.</p>
+<p class="tool-note">Package balances are separate from your shared credits. Purchased Object Remover removals never expire.</p>
 </div>
 
 <div class="buttons" style="margin-top:25px;">
@@ -182,11 +184,10 @@ const SUPABASE_PUBLISHABLE_KEY="sb_publishable_h4NECcXTuSS7R-BDSAwIVQ_WKKolNKW";
 
 /* Existing deployed AI Smart Collage Worker */
 const COLLAGE_WORKER_URL="https://ritoccapix-collage-ai.ritoccapix.workers.dev";
+ const COLORING_WORKER_URL="https://ritoccapix-coloring-ai.ritoccapix.workers.dev";
 
 /* Dedicated AI Object Remover Worker */
 const OBJECT_REMOVER_WORKER_URL="https://ritoccapix-object-remover.ritoccapix.workers.dev";
-
-const COLORING_CREDITS_PER_GENERATION=50;
 
 const $=id=>document.getElementById(id);
 
@@ -202,9 +203,9 @@ const accountUserEmail=$("accountUserEmail");
 const creditBalance=$("creditBalance");
 const creditLabel=$("creditLabel");
 const accountMessage=$("accountMessage");
-const coloringBalanceBadge=$("coloringBalanceBadge");
-const collageBalanceBadge=$("collageBalanceBadge");
-const objectRemoverBalanceBadge=$("objectRemoverBalanceBadge");
+const coloringBalanceCount=$("coloringBalanceCount");
+const collageBalanceCount=$("collageBalanceCount");
+const objectRemoverBalanceCount=$("objectRemoverBalanceCount");
 
 $("year").textContent=new Date().getFullYear();
 
@@ -222,18 +223,14 @@ function setBusy(value){
  loginBtn.disabled=value;
 }
 
-function setBadge(element,text,status){
- element.textContent=text;
- element.className="badge";
- if(status==="empty")element.classList.add("empty");
- if(status==="available")element.classList.add("available");
- if(status==="warning")element.classList.add("warning");
+function setToolCount(element,value){
+ element.textContent=String(value);
 }
 
 function resetToolBalances(){
- setBadge(coloringBalanceBadge,"—","empty");
- setBadge(collageBalanceBadge,"—","empty");
- setBadge(objectRemoverBalanceBadge,"—","empty");
+ setToolCount(coloringBalanceCount,"—");
+ setToolCount(collageBalanceCount,"—");
+ setToolCount(objectRemoverBalanceCount,"—");
 }
 
 if(!window.supabase||!window.supabase.createClient){
@@ -275,28 +272,38 @@ async function loadSharedBalance(userId){
   ?"shared credit available"
   :"shared credits available";
 
- /* Coloring Page costs 50 shared credits per generation */
- const coloringAvailable=Math.floor(balance/COLORING_CREDITS_PER_GENERATION);
- const remainder=balance%COLORING_CREDITS_PER_GENERATION;
-
- const coloringText=
-  coloringAvailable+" "+(coloringAvailable===1?"image":"images")+
-  " available · "+remainder+"/50 credits";
-
- setBadge(
-  coloringBalanceBadge,
-  coloringText,
-  coloringAvailable>0?"available":"empty"
- );
-
  return balance;
+}
+
+/* Load purchased Coloring Page package generations */
+async function loadColoringPackages(session){
+ const response=await fetch(COLORING_WORKER_URL+"/packages",{
+  method:"GET",
+  headers:{"Authorization":"Bearer "+session.access_token,"Accept":"application/json"},
+  cache:"no-store"
+ });
+ let result;
+ try{result=await response.json();}
+ catch(error){throw new Error("The Coloring Page service returned an invalid response.");}
+ if(!response.ok){
+  console.error("Coloring Page packages HTTP error:",response.status,result);
+  throw new Error("Coloring Page packages could not be loaded (HTTP "+response.status+").");
+ }
+ if(!result||result.success!==true||!Array.isArray(result.packages)){
+  console.error("Unexpected Coloring Page packages response:",result);
+  throw new Error("The Coloring Page service returned an unexpected package list.");
+ }
+ const totalImages=result.packages.reduce((total,item)=>{
+  const remaining=Number(item.generations_remaining??item.generationsRemaining??0);
+  return total+(Number.isFinite(remaining)&&remaining>0?remaining:0);
+ },0);
+ setToolCount(coloringBalanceCount,totalImages);
+ return totalImages;
 }
 
 /* Load active package generations from the deployed Collage Worker */
 async function loadCollagePackages(session){
- setBadge(collageBalanceBadge,"Loading…","warning");
-
- const response=await fetch(COLLAGE_WORKER_URL+"/packages",{
+  const response=await fetch(COLLAGE_WORKER_URL+"/packages",{
   method:"GET",
   headers:{
    "Authorization":"Bearer "+session.access_token,
@@ -334,20 +341,14 @@ async function loadCollagePackages(session){
   return total+(Number.isFinite(remaining)&&remaining>0?remaining:0);
  },0);
 
- setBadge(
-  collageBalanceBadge,
-  totalGenerations+" "+(totalGenerations===1?"generation":"generations")+" available",
-  totalGenerations>0?"available":"empty"
- );
+ setToolCount(collageBalanceCount,totalGenerations);
 
  return totalGenerations;
 }
 
 /* Load the separate purchased-removals balance */
 async function loadObjectRemoverBalance(session){
- setBadge(objectRemoverBalanceBadge,"Loading…","warning");
-
- const response=await fetch(OBJECT_REMOVER_WORKER_URL+"/balance",{
+  const response=await fetch(OBJECT_REMOVER_WORKER_URL+"/balance",{
   method:"GET",
   headers:{
    "Authorization":"Bearer "+session.access_token,
@@ -381,11 +382,7 @@ async function loadObjectRemoverBalance(session){
 
  const available=result.available_removals;
 
- setBadge(
-  objectRemoverBalanceBadge,
-  available+" "+(available===1?"photo removal":"photo removals")+" available",
-  available>0?"available":"empty"
- );
+ setToolCount(objectRemoverBalanceCount,available);
 
  return available;
 }
@@ -396,12 +393,10 @@ async function refreshBalance(){
 
  creditBalance.textContent="…";
  creditLabel.textContent="Loading shared credits…";
- setBadge(coloringBalanceBadge,"Loading…","warning");
- setBadge(collageBalanceBadge,"Loading…","warning");
- setBadge(objectRemoverBalanceBadge,"Loading…","warning");
-
- const results=await Promise.allSettled([
+ resetToolBalances();
+  const results=await Promise.allSettled([
   loadSharedBalance(currentSession.user.id),
+  loadColoringPackages(currentSession),
   loadCollagePackages(currentSession),
   loadObjectRemoverBalance(currentSession)
  ]);
